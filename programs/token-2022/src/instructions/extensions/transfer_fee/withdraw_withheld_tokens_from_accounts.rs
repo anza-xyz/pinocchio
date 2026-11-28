@@ -173,7 +173,7 @@ impl<'a, 'b, 'c, MultisigSigner: AsRef<AccountView>, Source: AsRef<AccountView>>
             }
         }
 
-        invoke_signed_with_bounds::<MAX_STATIC_CPI_ACCOUNTS, _>(
+        invoke_instruction(
             &InstructionView {
                 program_id: self.token_program,
                 // SAFETY: instruction accounts has `expected_accounts` initialized.
@@ -191,4 +191,15 @@ impl<'a, 'b, 'c, MultisigSigner: AsRef<AccountView>, Source: AsRef<AccountView>>
             signers,
         )
     }
+}
+
+/// Invokes the instruction in its own stack frame, so the `CpiAccount`
+/// array is not added to the caller's frame.
+#[inline(never)]
+fn invoke_instruction(
+    instruction: &InstructionView,
+    accounts: &[&AccountView],
+    signers: &[Signer],
+) -> ProgramResult {
+    invoke_signed_with_bounds::<MAX_STATIC_CPI_ACCOUNTS, _>(instruction, accounts, signers)
 }
