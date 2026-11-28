@@ -68,7 +68,7 @@ impl<Source: AsRef<AccountView>> HarvestWithheldTokensToMint<'_, '_, '_, Source>
             account.write(source.as_ref());
         }
 
-        invoke_with_bounds::<MAX_STATIC_CPI_ACCOUNTS, _>(
+        invoke_instruction(
             &InstructionView {
                 program_id: self.token_program,
                 // SAFETY: instruction accounts has `expected_accounts` initialized.
@@ -84,4 +84,11 @@ impl<Source: AsRef<AccountView>> HarvestWithheldTokensToMint<'_, '_, '_, Source>
             unsafe { from_raw_parts(accounts.as_ptr() as *const &AccountView, expected_accounts) },
         )
     }
+}
+
+/// Invokes the instruction in its own stack frame, so the `CpiAccount`
+/// array is not added to the caller's frame.
+#[inline(never)]
+fn invoke_instruction(instruction: &InstructionView, accounts: &[&AccountView]) -> ProgramResult {
+    invoke_with_bounds::<MAX_STATIC_CPI_ACCOUNTS, _>(instruction, accounts)
 }
