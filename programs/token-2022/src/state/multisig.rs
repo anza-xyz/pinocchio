@@ -1,9 +1,5 @@
 use {
-    crate::{instructions::MAX_MULTISIG_SIGNERS, ID},
-    core::mem::size_of,
-    solana_account_view::{AccountView, Ref},
-    solana_address::Address,
-    solana_program_error::ProgramError,
+    crate::{ID, instructions::MAX_MULTISIG_SIGNERS}, core::mem::size_of, solana_account_view::{AccountView, Ref}, solana_address::Address, solana_program_error::ProgramError,
 };
 
 /// Multisignature data.
@@ -37,9 +33,16 @@ impl Multisig {
         if !account_view.owned_by(&ID) {
             return Err(ProgramError::IncorrectProgramId);
         }
-        Ok(Ref::map(account_view.try_borrow()?, |data| unsafe {
+
+        let multisig = Ref::map(account_view.try_borrow()?, |data| unsafe {
             Self::from_bytes_unchecked(data)
-        }))
+        });
+
+        if multisig.signers_len() > MAX_MULTISIG_SIGNERS {
+            return Err(ProgramError::InvalidAccountData);
+        }
+
+        Ok(multisig)
     }
 
     /// Return a `Multisig` from the given account view.
@@ -61,7 +64,13 @@ impl Multisig {
         if !account_view.owned_by(&ID) {
             return Err(ProgramError::IncorrectProgramId);
         }
-        Ok(Self::from_bytes_unchecked(account_view.borrow_unchecked()))
+
+        let multisig = Self::from_bytes_unchecked(account_view.borrow_unchecked());
+        if multisig.signers_len() > MAX_MULTISIG_SIGNERS {
+            return Err(ProgramError::InvalidAccountData);
+        }
+
+        Ok(multisig)
     }
 
     /// Return a `Multisig` from the given bytes.
@@ -91,11 +100,7 @@ impl Multisig {
     /// Return the signer addresses of the `Multisig`.
     #[inline(always)]
     pub fn signers(&self) -> &[Address] {
-        // SAFETY: `self.signers` is an array of `Address` with a fixed size of
-        // `MAX_MULTISIG_SIGNERS`; `self.signers_len` is always `<=
-        // MAX_MULTISIG_SIGNERS` and indicates how many of these signers are
-        // valid.
-        unsafe { self.signers.get_unchecked(..self.signers_len()) }
+        &self.signers[..self.signers_len().min(MAX_MULTISIG_SIGNERS)]
     }
 
     /// Check whether the multisig is initialized or not.
