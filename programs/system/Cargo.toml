@@ -1,7 +1,7 @@
 [package]
 name = "pinocchio-system"
 description = "Pinocchio helpers to invoke System program instructions"
-version = "0.6.1"
+version = "0.7.1"
 edition = { workspace = true }
 license = { workspace = true }
 readme = "./README.md"
@@ -11,9 +11,11 @@ rust-version = { workspace = true }
 [lib]
 crate-type = ["rlib"]
 
+# Keeping these features as no-op. They can be removed in the next
+# major release.
 [features]
-account-resize = ["pinocchio/account-resize"]
-unsafe-account-resize = ["pinocchio/unsafe-account-resize"]
+account-resize = []
+unsafe-account-resize = []
 
 [dependencies]
 pinocchio = { workspace = true, features = ["cpi"] }

@@ -59,7 +59,7 @@ impl Account {
             return Err(ProgramError::InvalidAccountData);
         }
         if !account_view.owned_by(&ID) {
-            return Err(ProgramError::InvalidAccountData);
+            return Err(ProgramError::IncorrectProgramId);
         }
         Ok(Ref::map(account_view.try_borrow()?, |data| unsafe {
             Self::from_bytes_unchecked(data)
@@ -82,8 +82,8 @@ impl Account {
         if account_view.data_len() != Self::LEN {
             return Err(ProgramError::InvalidAccountData);
         }
-        if account_view.owner() != &ID {
-            return Err(ProgramError::InvalidAccountData);
+        if !account_view.owned_by(&ID) {
+            return Err(ProgramError::IncorrectProgramId);
         }
         Ok(Self::from_bytes_unchecked(account_view.borrow_unchecked()))
     }
@@ -135,8 +135,8 @@ impl Account {
     }
 
     #[inline(always)]
-    pub fn state(&self) -> AccountState {
-        self.state.into()
+    pub fn state(&self) -> Result<AccountState, ProgramError> {
+        AccountState::try_from(self.state)
     }
 
     #[inline(always)]
