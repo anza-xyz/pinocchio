@@ -1,5 +1,6 @@
 use {
-    crate::{state::AccountState, ID},
+    crate::{state::AccountState, TokenInterface},
+    core::marker::PhantomData,
     solana_account_view::{AccountView, Ref},
     solana_address::Address,
     solana_program_error::ProgramError,
@@ -7,7 +8,7 @@ use {
 
 /// Token account data.
 #[repr(C)]
-pub struct Account {
+pub struct Account<Program: TokenInterface> {
     /// The mint associated with this account
     mint: Address,
 
@@ -44,21 +45,26 @@ pub struct Account {
 
     /// Optional authority to close the account.
     close_authority: Address,
+
+    /// Phantom data for the program.
+    _program: PhantomData<Program>,
 }
 
-impl Account {
-    pub const LEN: usize = core::mem::size_of::<Account>();
+impl<Program: TokenInterface> Account<Program> {
+    pub const LEN: usize = core::mem::size_of::<Account<Program>>();
 
     /// Return a `TokenAccount` from the given account view.
     ///
     /// This method performs owner and length validation on `AccountView`, safe
     /// borrowing the account data.
     #[inline]
-    pub fn from_account_view(account_view: &AccountView) -> Result<Ref<'_, Account>, ProgramError> {
+    pub fn from_account_view(
+        account_view: &AccountView,
+    ) -> Result<Ref<'_, Account<Program>>, ProgramError> {
         if account_view.data_len() != Self::LEN {
             return Err(ProgramError::InvalidAccountData);
         }
-        if !account_view.owned_by(&ID) {
+        if !Program::is_owner(account_view) {
             return Err(ProgramError::IncorrectProgramId);
         }
         Ok(Ref::map(account_view.try_borrow()?, |data| unsafe {
@@ -78,11 +84,11 @@ impl Account {
     #[inline]
     pub unsafe fn from_account_view_unchecked(
         account_view: &AccountView,
-    ) -> Result<&Account, ProgramError> {
+    ) -> Result<&Account<Program>, ProgramError> {
         if account_view.data_len() != Self::LEN {
             return Err(ProgramError::InvalidAccountData);
         }
-        if !account_view.owned_by(&ID) {
+        if !Program::is_owner(account_view) {
             return Err(ProgramError::IncorrectProgramId);
         }
         Ok(Self::from_bytes_unchecked(account_view.borrow_unchecked()))
@@ -99,7 +105,7 @@ impl Account {
     /// validation.
     #[inline(always)]
     pub unsafe fn from_bytes_unchecked(bytes: &[u8]) -> &Self {
-        &*(bytes.as_ptr() as *const Account)
+        &*(bytes.as_ptr() as *const Account<Program>)
     }
 
     pub fn mint(&self) -> &Address {
