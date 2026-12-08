@@ -3,6 +3,7 @@
 #[cfg(feature = "alloc")]
 extern crate alloc;
 use {
+    solana_account_view::AccountView,
     solana_address::Address,
     solana_program_error::{ProgramError, ProgramResult},
 };
@@ -33,6 +34,12 @@ pub trait TokenInterface {
 
         Ok(())
     }
+
+    /// Returns `true` if the given account is owned by this program.
+    #[inline(always)]
+    fn is_owner(account: &AccountView) -> bool {
+        account.owned_by(&Self::ID)
+    }
 }
 
 /// Struct to represent the SPL Token program.
@@ -56,6 +63,15 @@ impl TokenInterface for TokenProgram {
         }
 
         Ok(())
+    }
+
+    /// Returns `true` if the given account is owned by this program.
+    ///
+    /// This implementation accepts both SPL Token and the SPL Token-2022
+    /// programs.
+    #[inline(always)]
+    fn is_owner(account: &AccountView) -> bool {
+        account.owned_by(&Self::ID) || account.owned_by(&TOKEN_2022)
     }
 }
 
