@@ -12,14 +12,7 @@ find-pattern-dir = $(findstring $(call pattern-dir,$1)-,$1)
 make-path = $(subst $(call find-pattern-dir,$1),$(subst -,/,$(call find-pattern-dir,$1)),$1)
 
 audit:
-	cargo audit \
-		--ignore RUSTSEC-2022-0093 \
-		--ignore RUSTSEC-2024-0344 \
-		--ignore RUSTSEC-2026-0387 \
-		--ignore RUSTSEC-2026-0391 \
-		--ignore RUSTSEC-2026-0403 \
-		--ignore RUSTSEC-2026-0620 \
-		$(ARGS)
+	cargo audit $(ARGS)
 
 build-doc-%:
 	RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo $(nightly) doc --all-features --no-deps --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
@@ -71,4 +64,4 @@ test-doc-%:
 	cargo $(nightly) test --doc --all-features --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
 
 test-%:
-	SBF_OUT_DIR=$(PWD)/target/deploy cargo $(nightly) test --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
+	cargo test --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
