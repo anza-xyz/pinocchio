@@ -1,13 +1,20 @@
 use {
-    crate::ID,
+    crate::{
+        state::{Account, Multisig},
+        TokenInterface,
+    },
+    core::marker::PhantomData,
     solana_account_view::{AccountView, Ref},
     solana_address::Address,
     solana_program_error::ProgramError,
 };
 
+/// The account type for a mint account.
+const ACCOUNT_TYPE_MINT: u8 = 1;
+
 /// Mint data.
 #[repr(C)]
-pub struct Mint {
+pub struct Mint<Program: TokenInterface> {
     /// Indicates whether the mint authority is present or not.
     mint_authority_flag: [u8; 4],
 
@@ -31,24 +38,44 @@ pub struct Mint {
 
     /// Optional authority to freeze token accounts.
     freeze_authority: Address,
+
+    /// Phantom data for the program.
+    _program: PhantomData<Program>,
 }
 
-impl Mint {
+impl<Program: TokenInterface> Mint<Program> {
     /// The length of the `Mint` account data.
-    pub const LEN: usize = core::mem::size_of::<Mint>();
+    pub const LEN: usize = core::mem::size_of::<Mint<Program>>();
+
+    #[inline(always)]
+    fn validate_account_length(account_data: &[u8]) -> Result<(), ProgramError> {
+        let len = account_data.len();
+
+        if len == Self::LEN
+            || (account_data.get(Account::LEN) == Some(&ACCOUNT_TYPE_MINT) && len != Multisig::LEN)
+        {
+            Ok(())
+        } else {
+            Err(ProgramError::InvalidAccountData)
+        }
+    }
 
     /// Return a `Mint` from the given account view.
     ///
     /// This method performs owner and length validation on `AccountView`, safe
     /// borrowing the account data.
     #[inline]
-    pub fn from_account_view(account_view: &AccountView) -> Result<Ref<'_, Mint>, ProgramError> {
-        if account_view.data_len() != Self::LEN {
-            return Err(ProgramError::InvalidAccountData);
-        }
-        if !account_view.owned_by(&ID) {
+    pub fn from_account_view(
+        account_view: &AccountView,
+    ) -> Result<Ref<'_, Mint<Program>>, ProgramError> {
+        if !Program::is_owner(account_view) {
             return Err(ProgramError::IncorrectProgramId);
         }
+
+        account_view.check_borrow()?;
+        // SAFETY: The borrow check rules out a mutable borrow.
+        Self::validate_account_length(unsafe { account_view.borrow_unchecked() })?;
+
         Ok(Ref::map(account_view.try_borrow()?, |data| unsafe {
             Self::from_bytes_unchecked(data)
         }))
@@ -67,13 +94,14 @@ impl Mint {
     pub unsafe fn from_account_view_unchecked(
         account_view: &AccountView,
     ) -> Result<&Self, ProgramError> {
-        if account_view.data_len() != Self::LEN {
-            return Err(ProgramError::InvalidAccountData);
-        }
-        if !account_view.owned_by(&ID) {
+        if !Program::is_owner(account_view) {
             return Err(ProgramError::IncorrectProgramId);
         }
-        Ok(Self::from_bytes_unchecked(account_view.borrow_unchecked()))
+
+        let account_data = account_view.borrow_unchecked();
+        Self::validate_account_length(account_data)?;
+
+        Ok(Self::from_bytes_unchecked(account_data))
     }
 
     /// Return a `Mint` from the given bytes.
@@ -86,7 +114,7 @@ impl Mint {
     /// This method does not perform a length validation.
     #[inline(always)]
     pub unsafe fn from_bytes_unchecked(bytes: &[u8]) -> &Self {
-        &*(bytes.as_ptr() as *const Mint)
+        &*(bytes.as_ptr() as *const Mint<Program>)
     }
 
     #[inline(always)]

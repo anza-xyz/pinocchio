@@ -1,6 +1,6 @@
 use {
-    crate::{instructions::initialize_multisig::MAX_MULTISIG_SIGNERS, ID},
-    core::mem::size_of,
+    crate::{instructions::initialize_multisig::MAX_MULTISIG_SIGNERS, TokenInterface},
+    core::{marker::PhantomData, mem::size_of},
     solana_account_view::{AccountView, Ref},
     solana_address::Address,
     solana_program_error::ProgramError,
@@ -8,7 +8,7 @@ use {
 
 /// Multisignature data.
 #[repr(C)]
-pub struct Multisig {
+pub struct Multisig<Program: TokenInterface> {
     /// Number of signers required
     m: u8,
     /// Number of valid signers
@@ -17,11 +17,13 @@ pub struct Multisig {
     is_initialized: u8,
     /// Signer public keys
     signers: [Address; MAX_MULTISIG_SIGNERS],
+    /// Phantom data for the program.
+    _program: PhantomData<Program>,
 }
 
-impl Multisig {
+impl<Program: TokenInterface> Multisig<Program> {
     /// The length of the `Multisig` account data.
-    pub const LEN: usize = size_of::<Multisig>();
+    pub const LEN: usize = size_of::<Multisig<Program>>();
 
     /// Return a `Multisig` from the given account view.
     ///
@@ -30,13 +32,15 @@ impl Multisig {
     #[inline]
     pub fn from_account_view(
         account_view: &AccountView,
-    ) -> Result<Ref<'_, Multisig>, ProgramError> {
+    ) -> Result<Ref<'_, Multisig<Program>>, ProgramError> {
+        if !Program::is_owner(account_view) {
+            return Err(ProgramError::IncorrectProgramId);
+        }
+
         if account_view.data_len() != Self::LEN {
             return Err(ProgramError::InvalidAccountData);
         }
-        if !account_view.owned_by(&ID) {
-            return Err(ProgramError::IncorrectProgramId);
-        }
+
         Ok(Ref::map(account_view.try_borrow()?, |data| unsafe {
             Self::from_bytes_unchecked(data)
         }))
@@ -55,12 +59,14 @@ impl Multisig {
     pub unsafe fn from_account_view_unchecked(
         account_view: &AccountView,
     ) -> Result<&Self, ProgramError> {
+        if !Program::is_owner(account_view) {
+            return Err(ProgramError::IncorrectProgramId);
+        }
+
         if account_view.data_len() != Self::LEN {
             return Err(ProgramError::InvalidAccountData);
         }
-        if !account_view.owned_by(&ID) {
-            return Err(ProgramError::IncorrectProgramId);
-        }
+
         Ok(Self::from_bytes_unchecked(account_view.borrow_unchecked()))
     }
 
@@ -73,7 +79,7 @@ impl Multisig {
     /// instance of `Multisig`.
     #[inline(always)]
     pub unsafe fn from_bytes_unchecked(bytes: &[u8]) -> &Self {
-        &*(bytes.as_ptr() as *const Multisig)
+        &*(bytes.as_ptr() as *const Multisig<Program>)
     }
 
     /// Number of signers required to validate the `Multisig` signature.
