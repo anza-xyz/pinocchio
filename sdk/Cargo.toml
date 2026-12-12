@@ -16,11 +16,6 @@ rustdoc-args = ["--cfg=docsrs"]
 [lib]
 crate-type = ["rlib"]
 
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = [
-    'cfg(target_os, values("solana"))',
-] }
-
 [features]
 account-resize = []
 alloc = ["solana-instruction-view?/slice-cpi"]
@@ -40,5 +35,10 @@ solana-program-error = { workspace = true }
 solana-define-syscall = { workspace = true }
 
 [dev-dependencies]
-solana-address = { workspace = true, features = ["decode"] }
 pinocchio = { path = ".", features = ["alloc", "account-resize"] }
+solana-address = { workspace = true, features = ["decode"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+    'cfg(target_os, values("solana"))',
+] }
