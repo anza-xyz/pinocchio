@@ -33,12 +33,14 @@ impl<Program: TokenInterface> Multisig<Program> {
     pub fn from_account_view(
         account_view: &AccountView,
     ) -> Result<Ref<'_, Multisig<Program>>, ProgramError> {
-        if account_view.data_len() != Self::LEN {
-            return Err(ProgramError::InvalidAccountData);
-        }
         if !Program::is_owner(account_view) {
             return Err(ProgramError::IncorrectProgramId);
         }
+
+        if account_view.data_len() != Self::LEN {
+            return Err(ProgramError::InvalidAccountData);
+        }
+
         Ok(Ref::map(account_view.try_borrow()?, |data| unsafe {
             Self::from_bytes_unchecked(data)
         }))
@@ -57,12 +59,14 @@ impl<Program: TokenInterface> Multisig<Program> {
     pub unsafe fn from_account_view_unchecked(
         account_view: &AccountView,
     ) -> Result<&Self, ProgramError> {
-        if account_view.data_len() != Self::LEN {
-            return Err(ProgramError::InvalidAccountData);
-        }
         if !Program::is_owner(account_view) {
             return Err(ProgramError::IncorrectProgramId);
         }
+
+        if account_view.data_len() != Self::LEN {
+            return Err(ProgramError::InvalidAccountData);
+        }
+
         Ok(Self::from_bytes_unchecked(account_view.borrow_unchecked()))
     }
 

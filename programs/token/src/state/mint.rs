@@ -49,12 +49,14 @@ impl<Program: TokenInterface> Mint<Program> {
     pub fn from_account_view(
         account_view: &AccountView,
     ) -> Result<Ref<'_, Mint<Program>>, ProgramError> {
-        if account_view.data_len() != Self::LEN {
-            return Err(ProgramError::InvalidAccountData);
-        }
         if !Program::is_owner(account_view) {
             return Err(ProgramError::IncorrectProgramId);
         }
+
+        account_view.check_borrow()?;
+        // SAFETY: The borrow check rules out a mutable borrow.
+        Program::validate_mint_data(unsafe { account_view.borrow_unchecked() })?;
+
         Ok(Ref::map(account_view.try_borrow()?, |data| unsafe {
             Self::from_bytes_unchecked(data)
         }))
@@ -73,13 +75,14 @@ impl<Program: TokenInterface> Mint<Program> {
     pub unsafe fn from_account_view_unchecked(
         account_view: &AccountView,
     ) -> Result<&Self, ProgramError> {
-        if account_view.data_len() != Self::LEN {
-            return Err(ProgramError::InvalidAccountData);
-        }
         if !Program::is_owner(account_view) {
             return Err(ProgramError::IncorrectProgramId);
         }
-        Ok(Self::from_bytes_unchecked(account_view.borrow_unchecked()))
+
+        let account_data = account_view.borrow_unchecked();
+        Program::validate_mint_data(account_data)?;
+
+        Ok(Self::from_bytes_unchecked(account_data))
     }
 
     /// Return a `Mint` from the given bytes.
