@@ -67,9 +67,19 @@ jobs:
       - name: Setup Environment
         uses: ./.github/actions/setup
         with:
-          toolchain: test
-          components: release, semver-checks
-          cache: false
+          stable: 'true'
+          tools: cargo-release, cargo-semver-checks@0.45.0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d  # v3.0.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: 20
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Set Version
         env:
@@ -131,10 +141,19 @@ jobs:
       - name: Setup Environment
         uses: ./.github/actions/setup
         with:
-          toolchain: test
-          components: release
-          solana: true
-          cache: false
+          stable: 'true'
+          tools: cargo-release, cargo-build-sbf
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d  # v3.0.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: 20
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Build
         env:
