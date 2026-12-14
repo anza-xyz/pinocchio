@@ -38,10 +38,8 @@ jobs:
         run: |
           members=$(cargo metadata --no-deps --format-version 1 | jq -c '
             .workspace_root as $root
-            | [.packages[].manifest_path | ltrimstr($root + "/") | {
-                manifest_path: .,
-                member: (if . == "Cargo.toml" then "." else rtrimstr("/Cargo.toml") | gsub("/"; "-") end)
-              }]
+            | [.packages[].manifest_path | ltrimstr($root + "/") |
+                (if . == "Cargo.toml" then "." else rtrimstr("/Cargo.toml") | gsub("/"; "-") end)]
           ')
           printf 'members=%s\n' "$members" >> "$GITHUB_OUTPUT"
 
@@ -68,9 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        include: ${{ fromJson(needs.sanity.outputs.members) }}
-    env:
-      MANIFEST_PATH: ${{ matrix.manifest_path }}
+        member: ${{ fromJson(needs.sanity.outputs.members) }}
     steps:
       - name: Git Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
