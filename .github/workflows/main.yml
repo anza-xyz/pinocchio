@@ -41,7 +41,7 @@ jobs:
             | [.packages[].manifest_path | ltrimstr($root + "/") |
                 (if . == "Cargo.toml" then "." else rtrimstr("/Cargo.toml") | gsub("/"; "-") end)]
           ')
-          printf 'members=%s\n' "$members" >> "$GITHUB_OUTPUT"
+          echo "members=${members}" >> "$GITHUB_OUTPUT"
 
   spellcheck:
     name: Spellcheck
