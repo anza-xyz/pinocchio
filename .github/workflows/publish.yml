@@ -67,9 +67,8 @@ jobs:
       - name: Setup Environment
         uses: ./.github/actions/setup
         with:
-          toolchain: test
-          components: release, semver-checks
-          cache: false
+          stable: 'true'
+          tools: cargo-release, cargo-semver-checks@0.45.0
 
       - name: Set Version
         env:
@@ -90,7 +89,7 @@ jobs:
         env:
           CRATE: ${{ inputs.crate }}
         run: |
-          pnpm semver "$CRATE"
+          make "semver-check-${CRATE//\//-}"
 
       - name: Summary
         run: |
@@ -131,20 +130,19 @@ jobs:
       - name: Setup Environment
         uses: ./.github/actions/setup
         with:
-          toolchain: test
-          components: release
-          solana: true
-          cache: false
+          stable: true
+          tools: cargo-release
+          cargo-build-sbf: true
 
       - name: Build
         env:
           CRATE: ${{ inputs.crate }}
-        run: pnpm build-sbf "$CRATE"
+        run: make "build-sbf-${CRATE//\//-}"
 
       - name: Test
         env:
           CRATE: ${{ inputs.crate }}
-        run: pnpm test "$CRATE"
+        run: make "test-${CRATE//\//-}"
 
       - name: Set Git Author
         if: github.event.inputs.dry_run != 'true'
@@ -165,11 +163,13 @@ jobs:
 
       - name: Publish Crate
         id: publish
+        working-directory: ${{ inputs.crate }}
+        shell: bash
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-          CRATE: ${{ inputs.crate }}
           LEVEL: ${{ inputs.level }}
           VERSION: ${{ inputs.version }}
+          DEPENDENT_VERSION: ${{ inputs.dependent_version }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           if [ "$LEVEL" == "version" ]; then
@@ -177,12 +177,29 @@ jobs:
           fi
 
           if [ "$DRY_RUN" == "true" ]; then
-            OPTIONS="--dry-run"
-          else
-            OPTIONS=""
+            cargo release "$LEVEL" --dependent-version "$DEPENDENT_VERSION" --tag-name '{{crate_name}}@v{{version}}'
+            exit 0
           fi
 
-          pnpm tsx ./scripts/publish.mts "$CRATE" "$LEVEL" "${{ inputs.dependent_version }}" $OPTIONS
+          manifest="$(pwd -P)/Cargo.toml"
+          crate_tag() {
+            cargo metadata --no-deps --format-version 1 |
+              jq -er --arg manifest "$manifest" '
+                .packages[]
+                | select(.manifest_path == $manifest)
+                | "\(.name)@v\(.version | split("+")[0])"
+              '
+          }
+
+          old_tag=$(crate_tag)
+
+          cargo release "$LEVEL" --dependent-version "$DEPENDENT_VERSION" \
+            --tag-name '{{crate_name}}@v{{version}}' --no-confirm --execute
+
+          new_tag=$(crate_tag)
+
+          echo "old_git_tag=${old_tag}" >> "$GITHUB_OUTPUT"
+          echo "new_git_tag=${new_tag}" >> "$GITHUB_OUTPUT"
 
       - name: Generate a changelog
         if: github.event.inputs.dry_run != 'true' && github.event.inputs.create_release == 'true'

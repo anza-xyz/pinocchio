@@ -1,6 +1,8 @@
+RUST_TOOLCHAIN_STABLE = 1.89.0
 RUST_TOOLCHAIN_NIGHTLY = nightly-2026-07-16
-SOLANA_CLI_VERSION = 4.3.2
+CARGO_BUILD_SBF = 4.6.0
 
+stable = +${RUST_TOOLCHAIN_STABLE}
 nightly = +${RUST_TOOLCHAIN_NIGHTLY}
 
 # This is a bit tricky -- findstring returns the found string, so we're looking
@@ -18,7 +20,10 @@ build-doc-%:
 	RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo $(nightly) doc --all-features --no-deps --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
 
 build-sbf-%:
-	cargo build-sbf --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
+	cargo build-sbf --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS) -- --all-targets --all-features
+
+cargo-build-sbf:
+	@echo ${CARGO_BUILD_SBF}
 
 clippy-%:
 	cargo $(nightly) clippy --manifest-path $(call make-path,$*)/Cargo.toml \
@@ -45,6 +50,9 @@ powerset-%:
 rust-toolchain-nightly:
 	@echo ${RUST_TOOLCHAIN_NIGHTLY}
 
+rust-toolchain-stable:
+	@echo ${RUST_TOOLCHAIN_STABLE}
+
 semver-check-%:
 	cargo semver-checks --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
 
@@ -64,4 +72,5 @@ test-doc-%:
 	cargo $(nightly) test --doc --all-features --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
 
 test-%:
-	cargo test --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
+	# Run tests with the stable toolchain to ensure that the code is compatible.
+	cargo $(stable) test --all-features --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)

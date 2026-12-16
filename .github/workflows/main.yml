@@ -5,15 +5,12 @@ on:
     branches: [main]
   pull_request:
 
-env:
-  CACHE: true
-
 jobs:
   sanity:
     name: Process Workspace
     runs-on: ubuntu-latest
     outputs:
-      members: ${{ steps.filter.outputs.members }}
+      members: ${{ steps.members.outputs.members }}
     steps:
       - name: Git checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
@@ -22,18 +19,29 @@ jobs:
         uses: ./.github/actions/setup
         with:
           cargo-cache-key: cargo-audit
-          toolchain: lint
-          components: audit, miri
+          stable: true
+          nightly-components: miri
+          tools: cargo-audit, cargo-sort
 
       - name: cargo-audit
-        run: pnpm cargo-audit
+        run: make audit
+
+      - name: cargo-sort
+        run: make sort-check
 
       - name: cargo-miri
-        run: pnpm miri
+        run: make miri
 
-      - name: Filter members
-        id: filter
-        run: pnpm tsx ./scripts/setup/members.mts
+      - name: List workspace members
+        id: members
+        shell: bash
+        run: |
+          members=$(cargo metadata --no-deps --format-version 1 | jq -c '
+            .workspace_root as $root
+            | [.packages[].manifest_path | ltrimstr($root + "/") |
+                (if . == "Cargo.toml" then "." else rtrimstr("/Cargo.toml") | gsub("/"; "-") end)]
+          ')
+          echo "members=${members}" >> "$GITHUB_OUTPUT"
 
   spellcheck:
     name: Spellcheck
@@ -46,10 +54,11 @@ jobs:
         uses: ./.github/actions/setup
         with:
           cargo-cache-key: cargo-spellcheck
-          components: spellcheck
+          stable: true
+          tools: cargo-spellcheck
 
       - name: cargo-spellcheck
-        run: pnpm spellcheck
+        run: make spellcheck
 
   process:
     name: Check
@@ -66,24 +75,27 @@ jobs:
         uses: ./.github/actions/setup
         with:
           cargo-cache-key: cargo-${{ matrix.member }}
-          toolchain: build, format, lint, test
-          components: hack
-          solana: true
+          stable: true
+          nightly-components: clippy, rustfmt
+          tools: cargo-hack
+          cargo-build-sbf: true
 
       - name: fmt
-        run: pnpm format ${{ matrix.member }}
+        run: make format-check-${{ matrix.member }}
 
       - name: clippy
-        run: pnpm clippy ${{ matrix.member }}
+        run: make clippy-${{ matrix.member }}
 
-      - name: cargo-doc
-        run: pnpm doc ${{ matrix.member }}
-
-      - name: cargo-hack
-        run: pnpm hack ${{ matrix.member }}
+      - name: doc
+        env:
+          RUSTDOCFLAGS: --cfg docsrs -D warnings
+        run: make build-doc-${{ matrix.member }}
 
       - name: build-sbf
-        run: pnpm build-sbf ${{ matrix.member }}
+        run: make build-sbf-${{ matrix.member }}
 
       - name: test
-        run: pnpm test ${{ matrix.member }}
+        run: make test-${{ matrix.member }}
+
+      - name: cargo-hack
+        run: make powerset-${{ matrix.member }}
