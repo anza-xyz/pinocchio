@@ -6,6 +6,7 @@ use {
 };
 
 /// Fee calculator for processing transactions
+#[repr(C)]
 #[cfg_attr(feature = "copy", derive(Copy))]
 #[derive(Clone, Debug)]
 pub struct FeeCalculator {
@@ -80,22 +81,23 @@ impl FeeRateGovernor {
 }
 
 /// Fees sysvar
+///
+/// Matches the runtime layout: `sol_get_fees_sysvar` writes only the
+/// fee calculator.
+#[repr(C)]
 #[cfg_attr(feature = "copy", derive(Copy))]
 #[derive(Clone, Debug)]
 pub struct Fees {
     /// Fee calculator for processing transactions
     pub fee_calculator: FeeCalculator,
-    /// Fee rate governor
-    pub fee_rate_governor: FeeRateGovernor,
 }
+
+const _: () = assert!(core::mem::size_of::<Fees>() == 8);
 
 impl Fees {
     /// Create a new instance of the Fees sysvar
-    pub fn new(fee_calculator: FeeCalculator, fee_rate_governor: FeeRateGovernor) -> Self {
-        Self {
-            fee_calculator,
-            fee_rate_governor,
-        }
+    pub fn new(fee_calculator: FeeCalculator) -> Self {
+        Self { fee_calculator }
     }
 }
 
