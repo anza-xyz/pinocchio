@@ -53,6 +53,11 @@ impl<Program: TokenInterface> Mint<Program> {
             return Err(ProgramError::IncorrectProgramId);
         }
 
+        // Explicitly using a check borrow before the unsafe data borrow to
+        // ensure that the account is not mutably borrowed. This avoids creating
+        // a `Ref` when the account might fail validation; at the same time, the
+        // compiler can optimize away the check borrow in `try_borrow`, so there
+        // is no penalty for the sucess path.
         account_view.check_borrow()?;
         // SAFETY: The borrow check rules out a mutable borrow.
         Program::validate_mint_data(unsafe { account_view.borrow_unchecked() })?;
