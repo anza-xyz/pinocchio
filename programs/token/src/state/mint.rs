@@ -49,7 +49,7 @@ impl<Program: TokenInterface> Mint<Program> {
     pub fn from_account_view(
         account_view: &AccountView,
     ) -> Result<Ref<'_, Mint<Program>>, ProgramError> {
-        if !Program::is_owner(account_view) {
+        if !Program::is_valid_owner(account_view) {
             return Err(ProgramError::IncorrectProgramId);
         }
 
@@ -75,7 +75,7 @@ impl<Program: TokenInterface> Mint<Program> {
     pub unsafe fn from_account_view_unchecked(
         account_view: &AccountView,
     ) -> Result<&Self, ProgramError> {
-        if !Program::is_owner(account_view) {
+        if !Program::is_valid_owner(account_view) {
             return Err(ProgramError::IncorrectProgramId);
         }
 

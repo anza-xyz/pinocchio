@@ -28,16 +28,22 @@ const ACCOUNT_TYPE_ACCOUNT: u8 = 2;
 pub trait TokenInterface {
     const ID: Address;
 
-    /// Returns `true` if the given account is owned by this program.
+    /// Returns `true` if the program is a valid owner of the given account.
+    ///
+    /// This method is used to validate the owner of an account before
+    /// attempting to deserialize it into a `Mint`, `Account`, or `Multisig`
+    /// structure.
+    ///
+    /// Note that `TokenInterface` implementations may accept multiple programs.
     #[inline(always)]
-    fn is_owner(account: &AccountView) -> bool {
+    fn is_valid_owner(account: &AccountView) -> bool {
         account.owned_by(&Self::ID)
     }
 
     /// Validates the data of a token account.
     ///
-    /// This method is usually called after `is_owner` to ensure the account
-    /// is owned by this program.
+    /// This method is usually called after `is_valid_owner` to ensure the
+    /// account is owned by this program.
     #[inline(always)]
     fn validate_account_data(account_data: &[u8]) -> Result<(), ProgramError> {
         let len = account_data.len();
@@ -54,8 +60,8 @@ pub trait TokenInterface {
 
     /// Validates the data of a mint account.
     ///
-    /// This method is usually called after `is_owner` to ensure the account
-    /// is owned by this program.
+    /// This method is usually called after `is_valid_owner` to ensure the
+    /// account is owned by this program.
     #[inline(always)]
     fn validate_mint_data(account_data: &[u8]) -> Result<(), ProgramError> {
         let len = account_data.len();
@@ -107,12 +113,12 @@ impl TokenInterface for TokenProgram {
         Ok(())
     }
 
-    /// Returns `true` if the given account is owned by this program.
+    /// Returns `true` if the program is a valid owner of the given account.
     ///
     /// This implementation accepts both SPL Token and the SPL Token-2022
     /// programs.
     #[inline(always)]
-    fn is_owner(account: &AccountView) -> bool {
+    fn is_valid_owner(account: &AccountView) -> bool {
         account.owned_by(&Self::ID) || account.owned_by(&TOKEN_2022)
     }
 }
