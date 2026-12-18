@@ -1,5 +1,6 @@
 use {
-    crate::{state::AccountState, ID},
+    crate::{state::AccountState, TokenInterface},
+    core::marker::PhantomData,
     solana_account_view::{AccountView, Ref},
     solana_address::Address,
     solana_program_error::ProgramError,
@@ -7,7 +8,7 @@ use {
 
 /// Token account data.
 #[repr(C)]
-pub struct Account {
+pub struct Account<Program: TokenInterface> {
     /// The mint associated with this account
     mint: Address,
 
@@ -44,29 +45,41 @@ pub struct Account {
 
     /// Optional authority to close the account.
     close_authority: Address,
+
+    /// Phantom data for the program.
+    _program: PhantomData<Program>,
 }
 
-impl Account {
-    pub const LEN: usize = core::mem::size_of::<Account>();
+impl<Program: TokenInterface> Account<Program> {
+    pub const LEN: usize = core::mem::size_of::<Account<Program>>();
 
-    /// Return a `TokenAccount` from the given account view.
+    /// Return an `Account` from the given account view.
     ///
     /// This method performs owner and length validation on `AccountView`, safe
     /// borrowing the account data.
     #[inline]
-    pub fn from_account_view(account_view: &AccountView) -> Result<Ref<'_, Account>, ProgramError> {
-        if account_view.data_len() != Self::LEN {
-            return Err(ProgramError::InvalidAccountData);
-        }
-        if !account_view.owned_by(&ID) {
+    pub fn from_account_view(
+        account_view: &AccountView,
+    ) -> Result<Ref<'_, Account<Program>>, ProgramError> {
+        if !Program::is_valid_owner(account_view) {
             return Err(ProgramError::IncorrectProgramId);
         }
+
+        // Explicitly using a check borrow before the unsafe data borrow to
+        // ensure that the account is not mutably borrowed. This avoids creating
+        // a `Ref` when the account might fail validation; at the same time, the
+        // compiler can optimize away the check borrow in `try_borrow`, so there
+        // is no penalty for the sucess path.
+        account_view.check_borrow()?;
+        // SAFETY: The borrow check rules out a mutable borrow.
+        Program::validate_account_data(unsafe { account_view.borrow_unchecked() })?;
+
         Ok(Ref::map(account_view.try_borrow()?, |data| unsafe {
             Self::from_bytes_unchecked(data)
         }))
     }
 
-    /// Return a `TokenAccount` from the given account view.
+    /// Return an `Account` from the given account view.
     ///
     /// This method performs owner and length validation on `AccountView`, but
     /// does not perform the borrow check.
@@ -78,28 +91,38 @@ impl Account {
     #[inline]
     pub unsafe fn from_account_view_unchecked(
         account_view: &AccountView,
-    ) -> Result<&Account, ProgramError> {
-        if account_view.data_len() != Self::LEN {
-            return Err(ProgramError::InvalidAccountData);
-        }
-        if !account_view.owned_by(&ID) {
+    ) -> Result<&Account<Program>, ProgramError> {
+        if !Program::is_valid_owner(account_view) {
             return Err(ProgramError::IncorrectProgramId);
         }
-        Ok(Self::from_bytes_unchecked(account_view.borrow_unchecked()))
+
+        let account_data = account_view.borrow_unchecked();
+        Program::validate_account_data(account_data)?;
+
+        Ok(Self::from_bytes_unchecked(account_data))
     }
 
-    /// Return a `TokenAccount` from the given bytes.
+    /// Return an `Account` from the given bytes.
+    #[inline(always)]
+    pub fn from_bytes(bytes: &[u8]) -> Result<&Self, ProgramError> {
+        Program::validate_account_data(bytes)?;
+        // SAFETY: The validation above ensures that the bytes are a valid
+        // representation of an `Account`.
+        Ok(unsafe { Self::from_bytes_unchecked(bytes) })
+    }
+
+    /// Return an `Account` from the given bytes.
     ///
     /// # Safety
     ///
     /// The caller must ensure that `bytes` contains a valid representation of
-    /// `TokenAccount`, and it is properly aligned to be interpreted as an
-    /// instance of `TokenAccount`. At the moment `TokenAccount` has an
+    /// `Account`, and it is properly aligned to be interpreted as an
+    /// instance of `Account`. At the moment `Account` has an
     /// alignment of 1 byte. This method does not perform a length
     /// validation.
     #[inline(always)]
     pub unsafe fn from_bytes_unchecked(bytes: &[u8]) -> &Self {
-        &*(bytes.as_ptr() as *const Account)
+        &*(bytes.as_ptr() as *const Account<Program>)
     }
 
     pub fn mint(&self) -> &Address {

@@ -52,6 +52,19 @@ CreateIdempotent {
     system_program,
     token_program,
 }.invoke()?;
+
+CreateWithArgs {
+    funding_account,
+    account,
+    wallet,
+    mint,
+    system_program,
+    token_program,
+    rent_sysvar: None,
+    mode: CreateMode::Idempotent,
+    bump: None,
+    account_len: None,
+}.invoke()?;
 ```
 
 Recovering Nested
@@ -59,7 +72,7 @@ Recovering Nested
 // This example assumes that instruction receives writable and signer `wallet` account,
 // writable `account` and `destination_account`, and `mint`, `owner_account`, `owner_mint`,
 // `token_program` accounts.
-RecoverNested {
+RecoverNested::new(
     account,
     mint,
     destination_account,
@@ -67,7 +80,8 @@ RecoverNested {
     owner_mint,
     wallet,
     token_program,
-}.invoke()?;
+)
+.invoke()?;
 ```
 
 ## License

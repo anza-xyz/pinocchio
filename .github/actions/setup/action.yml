@@ -1,123 +1,68 @@
 name: Setup environment
-description: Sets up the environment for Rust, Node.js, pnpm and optional components.
+description: Sets up pinned Rust toolchains, Cargo tools, and dependency caching.
 
 inputs:
   cargo-cache-key:
     description: The key to cache cargo dependencies. Skips cargo caching if not provided.
     required: false
-  toolchain:
-    description: Rust toolchain to install. Comma-separated string of [`build`, `format`, `lint`, `test`].
+  stable:
+    description: Set to 'true' to install the stable Rust toolchain.
     required: false
-  components:
-    description: Cargo components to install. Comma-separated string of [`audit`, `hack``, `release`, `semver-checks].
+  nightly-components:
+    description: Comma-separated string of additional components to install for the nightly toolchain, e.g. clippy, miri, rustfmt.
     required: false
-  solana:
-    description: Install Solana if `true`. Defaults to `false`.
+  cargo-build-sbf:
+    description: Set to 'true' to install cargo-build-sbf.
     required: false
-  cache:
-    description: Enable dependency caching if `true`. Defaults to `true`.
+  tools:
+    description: Comma-separated Cargo tool names with optional @version pins.
     required: false
-    default: true
 
 runs:
   using: 'composite'
   steps:
-    - name: Setup pnpm
-      uses: pnpm/action-setup@a3252b78c470c02df07e9d59298aecedc3ccdd6d  # v3.0.0
-
-    - name: Setup Node.js
-      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
-      with:
-        node-version: 20
-        cache: ${{ inputs.cache == 'true' && 'pnpm' || '' }}
-
-    - name: Install Dependencies
-      run: pnpm install --frozen-lockfile
+    - name: Resolve toolchain and tool versions
+      id: versions
       shell: bash
+      env:
+        REQUESTED_TOOLS: ${{ inputs.tools }}
+      run: |
+        RUST_STABLE=$(make rust-toolchain-stable)
+        RUST_NIGHTLY=$(make rust-toolchain-nightly)
+        CARGO_BUILD_SBF=$(make cargo-build-sbf)
 
-    - name: Set Environment Variables
-      shell: bash
-      run: pnpm tsx ./scripts/setup/ci.mts
+        echo "RUST_STABLE=${RUST_STABLE}" >> "$GITHUB_ENV"
+        echo "RUST_NIGHTLY=${RUST_NIGHTLY}" >> "$GITHUB_ENV"
+        echo "CARGO_BUILD_SBF=${CARGO_BUILD_SBF}" >> "$GITHUB_ENV"
 
-    - name: Install Rust 'build' Toolchain
-      if: ${{ contains(inputs.toolchain, 'build') }}
+    - name: Install Rust 'stable' Toolchain
+      if: ${{ inputs.stable == 'true' }}
       uses: actions-rust-lang/setup-rust-toolchain@1fbea72663f6d4c03efaab13560c8a24cfd2a7cc  # v1.9.0
       with:
-        toolchain: ${{ env.TOOLCHAIN_BUILD }}
+        toolchain: ${{ env.RUST_STABLE }}
         cache: false
         rustflags: ""
 
-    - name: Install Rust 'format' Toolchain
-      if: ${{ contains(inputs.toolchain, 'format') }}
+    - name: Install Rust 'nightly' Toolchain
+      if: ${{ inputs.nightly-components != '' }}
       uses: actions-rust-lang/setup-rust-toolchain@1fbea72663f6d4c03efaab13560c8a24cfd2a7cc  # v1.9.0
       with:
-        toolchain: ${{ env.TOOLCHAIN_FORMAT }}
-        components: rustfmt
+        toolchain: ${{ env.RUST_NIGHTLY }}
+        components: ${{ inputs.nightly-components }}
         cache: false
         rustflags: ""
 
-    - name: Install Rust 'lint' Toolchain
-      if: ${{ contains(inputs.toolchain, 'lint') }}
-      uses: actions-rust-lang/setup-rust-toolchain@1fbea72663f6d4c03efaab13560c8a24cfd2a7cc  # v1.9.0
-      with:
-        toolchain: ${{ env.TOOLCHAIN_LINT }}
-        components: clippy
-        cache: false
-        rustflags: ""
-
-    - name: Install Rust 'test' Toolchain
-      if: ${{ contains(inputs.toolchain, 'test') }}
-      uses: actions-rust-lang/setup-rust-toolchain@1fbea72663f6d4c03efaab13560c8a24cfd2a7cc  # v1.9.0
-      with:
-        toolchain: ${{ env.TOOLCHAIN_TEST }}
-        cache: false
-        rustflags: ""
-
-    - name: Install Solana
-      if: ${{ inputs.solana == 'true' }}
-      uses: solana-program/actions/install-solana@678f622be092844a943327c17430401d871e6998  # v1
-      with:
-        version: ${{ env.SOLANA_VERSION }}
-        cache: ${{ inputs.cache }}
-
-    - name: Install 'cargo-audit'
-      if: ${{ contains(inputs.components, 'audit') }}
+    - name: Install Cargo tools
+      if: ${{ inputs.tools != '' }}
       uses: taiki-e/install-action@7627fb428e65e78e2ec9a24ae5c5bd5f8553f182  # v2.69.10
       with:
-        tool: cargo-audit
+        tool: ${{ inputs.tools }}
 
-    - name: Install 'cargo-hack'
-      if: ${{ contains(inputs.components, 'hack') }}
+    - name: Install cargo-build-sbf
+      if: ${{ inputs.cargo-build-sbf == 'true' }}
       uses: taiki-e/install-action@7627fb428e65e78e2ec9a24ae5c5bd5f8553f182  # v2.69.10
       with:
-        tool: cargo-hack
-
-    - name: Install 'cargo-release'
-      if: ${{ contains(inputs.components, 'release') }}
-      uses: taiki-e/install-action@7627fb428e65e78e2ec9a24ae5c5bd5f8553f182  # v2.69.10
-      with:
-        tool: cargo-release
-
-    - name: Install 'cargo-semver-checks'
-      if: ${{ contains(inputs.components, 'semver-checks') }}
-      uses: taiki-e/install-action@7627fb428e65e78e2ec9a24ae5c5bd5f8553f182  # v2.69.10
-      with:
-        tool: cargo-semver-checks@0.45.0
-
-    - name: Install 'cargo-miri'
-      if: ${{ contains(inputs.toolchain, 'lint') }}
-      uses: actions-rust-lang/setup-rust-toolchain@1fbea72663f6d4c03efaab13560c8a24cfd2a7cc  # v1.9.0
-      with:
-        toolchain: ${{ env.TOOLCHAIN_LINT }}
-        components: miri
-        cache: false
-        rustflags: ""
-
-    - name: Install 'cargo-spellcheck'
-      if: ${{ contains(inputs.components, 'spellcheck') }}
-      uses: taiki-e/install-action@7627fb428e65e78e2ec9a24ae5c5bd5f8553f182  # v2.69.10
-      with:
-        tool: cargo-spellcheck
+        tool: cargo-build-sbf@${{ env.CARGO_BUILD_SBF }}
 
     - name: Cache Cargo Dependencies
       if: ${{ inputs.cargo-cache-key }}
