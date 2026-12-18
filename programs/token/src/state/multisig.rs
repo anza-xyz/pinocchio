@@ -70,6 +70,17 @@ impl<Program: TokenInterface> Multisig<Program> {
         Ok(Self::from_bytes_unchecked(account_view.borrow_unchecked()))
     }
 
+    /// Return an `Multisig` from the given bytes.
+    #[inline(always)]
+    pub fn from_bytes(bytes: &[u8]) -> Result<&Self, ProgramError> {
+        if bytes.len() != Self::LEN {
+            return Err(ProgramError::InvalidAccountData);
+        }
+        // SAFETY: The validation above ensures that the bytes are a valid
+        // representation of an `Multisig`.
+        Ok(unsafe { Self::from_bytes_unchecked(bytes) })
+    }
+
     /// Return a `Multisig` from the given bytes.
     ///
     /// # Safety

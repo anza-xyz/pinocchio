@@ -90,6 +90,15 @@ impl<Program: TokenInterface> Mint<Program> {
         Ok(Self::from_bytes_unchecked(account_data))
     }
 
+    /// Return an `Mint` from the given bytes.
+    #[inline(always)]
+    pub fn from_bytes(bytes: &[u8]) -> Result<&Self, ProgramError> {
+        Program::validate_mint_data(bytes)?;
+        // SAFETY: The validation above ensures that the bytes are a valid
+        // representation of an `Mint`.
+        Ok(unsafe { Self::from_bytes_unchecked(bytes) })
+    }
+
     /// Return a `Mint` from the given bytes.
     ///
     /// # Safety

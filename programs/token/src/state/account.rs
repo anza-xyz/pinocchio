@@ -103,6 +103,15 @@ impl<Program: TokenInterface> Account<Program> {
     }
 
     /// Return an `Account` from the given bytes.
+    #[inline(always)]
+    pub fn from_bytes(bytes: &[u8]) -> Result<&Self, ProgramError> {
+        Program::validate_account_data(bytes)?;
+        // SAFETY: The validation above ensures that the bytes are a valid
+        // representation of an `Account`.
+        Ok(unsafe { Self::from_bytes_unchecked(bytes) })
+    }
+
+    /// Return an `Account` from the given bytes.
     ///
     /// # Safety
     ///
