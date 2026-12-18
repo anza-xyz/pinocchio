@@ -36,10 +36,43 @@ const DATA_LEN: usize = 35;
 #[repr(u8)]
 #[derive(Clone, Copy)]
 pub enum AuthorityType {
+    /// Authority to mint new tokens
     MintTokens = 0,
+    /// Authority to freeze any account associated with the Mint
     FreezeAccount = 1,
+    /// Owner of a given token account
     AccountOwner = 2,
+    /// Authority to close a token account
     CloseAccount = 3,
+    /// Authority to set the transfer fee
+    TransferFeeConfig = 4,
+    /// Authority to withdraw withheld tokens from a mint
+    WithheldWithdraw = 5,
+    /// Authority to close a mint account
+    CloseMint = 6,
+    /// Authority to set the interest rate
+    InterestRate = 7,
+    /// Authority to transfer or burn any tokens for a mint
+    PermanentDelegate = 8,
+    /// Authority to update confidential transfer mint and approve accounts
+    /// for confidential transfers
+    ConfidentialTransferMint = 9,
+    /// Authority to set the transfer hook program id
+    TransferHookProgramId = 10,
+    /// Authority to set the withdraw withheld authority encryption key
+    ConfidentialTransferFeeConfig = 11,
+    /// Authority to set the metadata address
+    MetadataPointer = 12,
+    /// Authority to set the group address
+    GroupPointer = 13,
+    /// Authority to set the group member address
+    GroupMemberPointer = 14,
+    /// Authority to set the UI amount scale
+    ScaledUiAmount = 15,
+    /// Authority to pause or resume minting / transferring / burning
+    Pause = 16,
+    /// Authority to perform a permissioned token burn
+    PermissionedBurn = 17,
 }
 
 /// Sets a new authority of a mint or account.
