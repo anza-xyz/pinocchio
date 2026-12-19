@@ -131,7 +131,7 @@ jobs:
         uses: ./.github/actions/setup
         with:
           stable: true
-          tools: cargo-release
+          tools: cargo-release, cargo-minimal-versions
           cargo-build-sbf: true
 
       - name: Build
@@ -143,6 +143,11 @@ jobs:
         env:
           CRATE: ${{ inputs.crate }}
         run: make "test-${CRATE//\//-}"
+
+      - name: Minimal Versions Check
+        env:
+          CRATE: ${{ inputs.crate }}
+        run: make "minimal-versions-check-${CRATE//\//-}"
 
       - name: Set Git Author
         if: github.event.inputs.dry_run != 'true'
