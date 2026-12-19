@@ -248,7 +248,12 @@ fn write_instruction_data(
     freeze_authority: Option<&Address>,
     data: &mut [MaybeUninit<u8>],
 ) -> Result<usize, ProgramError> {
-    if data.len() < MAX_DATA_LEN {
+    let data_len = if freeze_authority.is_some() {
+        MAX_DATA_LEN
+    } else {
+        35
+    };
+    if data.len() < data_len {
         return Err(invalid_argument_error());
     }
 
@@ -262,11 +267,31 @@ fn write_instruction_data(
         data[34].write(1);
 
         write_bytes(&mut data[35..MAX_DATA_LEN], freeze_auth.as_array());
-
-        Ok(MAX_DATA_LEN)
     } else {
         data[34].write(0);
+    }
 
-        Ok(35)
+    Ok(data_len)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn instruction_data_buffer_size() {
+        let authority = Address::default();
+        let mut data = [UNINIT_BYTE; MAX_DATA_LEN];
+
+        for (freeze_authority, len) in [(None, 35), (Some(&authority), MAX_DATA_LEN)] {
+            assert_eq!(
+                write_instruction_data(9, &authority, freeze_authority, &mut data[..len]),
+                Ok(len)
+            );
+            assert_eq!(
+                write_instruction_data(9, &authority, freeze_authority, &mut data[..len - 1]),
+                Err(ProgramError::InvalidArgument)
+            );
+        }
     }
 }
