@@ -59,10 +59,17 @@ impl<S: AsRef<AccountView>> Memo<'_, '_, S> {
             data: self.memo.as_bytes(),
         };
 
-        invoke_signed_with_bounds::<MAX_STATIC_CPI_ACCOUNTS, _>(
-            &instruction,
-            self.signers,
-            signers_seeds,
-        )
+        invoke_instruction(&instruction, self.signers, signers_seeds)
     }
+}
+
+/// Invokes the instruction in its own stack frame, so the `CpiAccount`
+/// array is not added to the caller's frame.
+#[inline(never)]
+fn invoke_instruction<S: AsRef<AccountView>>(
+    instruction: &InstructionView,
+    signers: &[S],
+    signers_seeds: &[Signer],
+) -> ProgramResult {
+    invoke_signed_with_bounds::<MAX_STATIC_CPI_ACCOUNTS, _>(instruction, signers, signers_seeds)
 }
