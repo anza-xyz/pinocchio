@@ -410,7 +410,12 @@ fn write_instruction_data(
     amount: Amount,
     data: &mut [MaybeUninit<u8>],
 ) -> Result<usize, ProgramError> {
-    if data.len() < MAX_DATA_LEN {
+    let data_len = if matches!(amount, Amount::Some(_)) {
+        MAX_DATA_LEN
+    } else {
+        2
+    };
+    if data.len() < data_len {
         return Err(invalid_argument_error());
     }
 
@@ -420,11 +425,27 @@ fn write_instruction_data(
         data[1].write(1);
 
         write_bytes(&mut data[2..MAX_DATA_LEN], &amount.to_le_bytes());
-
-        Ok(MAX_DATA_LEN)
     } else {
         data[1].write(0);
+    }
 
-        Ok(2)
+    Ok(data_len)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn instruction_data_buffer_size() {
+        let mut data = [UNINIT_BYTE; MAX_DATA_LEN];
+
+        for (amount, len) in [(Amount::All, 2), (Amount::Some(1), MAX_DATA_LEN)] {
+            assert_eq!(write_instruction_data(amount, &mut data[..len]), Ok(len));
+            assert_eq!(
+                write_instruction_data(amount, &mut data[..len - 1]),
+                Err(ProgramError::InvalidArgument)
+            );
+        }
     }
 }
