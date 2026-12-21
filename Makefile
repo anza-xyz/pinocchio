@@ -1,8 +1,10 @@
-RUST_TOOLCHAIN_STABLE = 1.89.0
+RUST_TOOLCHAIN_STABLE := $(shell awk -F '"' '/^channel =/ {print $$2}' rust-toolchain.toml)
+RUST_TOOLCHAIN_MINIMUM := $(shell awk -F '"' '/^rust-version =/ {print $$2}' Cargo.toml)
 RUST_TOOLCHAIN_NIGHTLY = nightly-2026-07-16
-CARGO_BUILD_SBF = 4.2.0
+CARGO_BUILD_SBF = 4.6.0
 
 stable = +${RUST_TOOLCHAIN_STABLE}
+minimum = +${RUST_TOOLCHAIN_MINIMUM}
 nightly = +${RUST_TOOLCHAIN_NIGHTLY}
 
 # This is a bit tricky -- findstring returns the found string, so we're looking
@@ -41,8 +43,14 @@ format:
 format-check-%:
 	cargo $(nightly) fmt --check --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
 
+minimal-versions-check-%:
+	RUSTFLAGS='-D warnings' cargo $(nightly) minimal-versions check --direct --manifest-path $(call make-path,$*)/Cargo.toml
+
 miri:
 	cargo $(nightly) miri test $(ARGS)
+
+msrv-check-%:
+	cargo $(minimum) check --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
 
 powerset-%:
 	cargo $(nightly) hack check --feature-powerset --all-targets --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
@@ -72,5 +80,4 @@ test-doc-%:
 	cargo $(nightly) test --doc --all-features --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
 
 test-%:
-	# Run tests with the stable toolchain to ensure that the code is compatible.
 	cargo $(stable) test --all-features --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)

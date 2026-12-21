@@ -77,7 +77,7 @@ jobs:
           cargo-cache-key: cargo-${{ matrix.member }}
           stable: true
           nightly-components: clippy, rustfmt
-          tools: cargo-hack
+          tools: cargo-hack, cargo-minimal-versions
           cargo-build-sbf: true
 
       - name: fmt
@@ -85,6 +85,12 @@ jobs:
 
       - name: clippy
         run: make clippy-${{ matrix.member }}
+
+      - name: minimal-versions
+        run: make minimal-versions-check-${{ matrix.member }}
+
+      - name: msrv
+        run: make msrv-check-${{ matrix.member }}
 
       - name: doc
         env:
