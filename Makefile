@@ -4,6 +4,7 @@ RUST_TOOLCHAIN_NIGHTLY = nightly-2026-07-16
 CARGO_BUILD_SBF = 4.6.0
 
 stable = +${RUST_TOOLCHAIN_STABLE}
+minimum = +${RUST_TOOLCHAIN_MINIMUM}
 nightly = +${RUST_TOOLCHAIN_NIGHTLY}
 
 # This is a bit tricky -- findstring returns the found string, so we're looking
@@ -49,11 +50,7 @@ miri:
 	cargo $(nightly) miri test $(ARGS)
 
 msrv-check-%:
-	@manifest_path="$(call make-path,$*)/Cargo.toml" && \
-	minimum_version=$$(awk -F '"' '/^rust-version = "/ {print $$2; exit}' "$$manifest_path") && \
-	minimum_version="$${minimum_version:-$(RUST_TOOLCHAIN_MINIMUM)}" && \
-	set -x && \
-	cargo "+$$minimum_version" check --manifest-path "$$manifest_path" $(ARGS)
+	cargo $(minimum) check --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
 
 powerset-%:
 	cargo $(nightly) hack check --feature-powerset --all-targets --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS)
