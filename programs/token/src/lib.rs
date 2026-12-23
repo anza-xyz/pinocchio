@@ -97,7 +97,10 @@ pub trait TokenInterface {
 pub struct TokenProgram;
 
 impl TokenInterface for TokenProgram {
+    #[cfg(not(target_arch = "bpf"))]
     const ID: Address = crate::ID;
+    #[cfg(target_arch = "bpf")]
+    const ID: Address = Address::new_from_array(crate::ID.to_bytes());
 
     /// Returns `Ok(())` when `address` is accepted for cross-program
     /// invocations.

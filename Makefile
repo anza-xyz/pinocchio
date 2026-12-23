@@ -24,6 +24,9 @@ build-doc-%:
 build-sbf-%:
 	cargo build-sbf --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS) -- --all-targets --all-features
 
+build-sbpf-%:
+	cargo build-sbpf -- --manifest-path $(call make-path,$*)/Cargo.toml $(ARGS) --lib --all-features
+
 cargo-build-sbf:
 	@echo ${CARGO_BUILD_SBF}
 
