@@ -14,6 +14,9 @@ inputs:
   cargo-build-sbf:
     description: Set to 'true' to install cargo-build-sbf.
     required: false
+  cargo-build-sbpf:
+    description: Set to 'true' to install cargo-build-sbpf.
+    required: false
   tools:
     description: Comma-separated Cargo tool names with optional @version pins.
     required: false
@@ -63,6 +66,21 @@ runs:
       uses: taiki-e/install-action@7627fb428e65e78e2ec9a24ae5c5bd5f8553f182  # v2.69.10
       with:
         tool: cargo-build-sbf@${{ env.CARGO_BUILD_SBF }}
+
+    - name: Install cargo-build-sbpf
+      if: ${{ inputs.cargo-build-sbpf == 'true' }}
+      uses: taiki-e/install-action@7627fb428e65e78e2ec9a24ae5c5bd5f8553f182  # v2.69.10
+      with:
+        tool: cargo-build-sbpf
+
+    - name: Install Rust 'nightly' Toolchain (latest)
+      if: ${{ inputs.cargo-build-sbpf == 'true' }}
+      uses: actions-rust-lang/setup-rust-toolchain@1fbea72663f6d4c03efaab13560c8a24cfd2a7cc  # v1.9.0
+      with:
+        toolchain: nightly
+        components: ${{ inputs.nightly-components }}
+        cache: false
+        rustflags: ""
 
     - name: Cache Cargo Dependencies
       if: ${{ inputs.cargo-cache-key }}

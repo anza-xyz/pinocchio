@@ -16,7 +16,10 @@ const UNINIT_BYTE: MaybeUninit<u8> = MaybeUninit::<u8>::uninit();
 pub struct Token2022Program;
 
 impl TokenInterface for Token2022Program {
+    #[cfg(not(target_arch = "bpf"))]
     const ID: Address = crate::ID;
+    #[cfg(target_arch = "bpf")]
+    const ID: Address = Address::new_from_array(crate::ID.to_bytes());
 }
 
 #[inline(always)]

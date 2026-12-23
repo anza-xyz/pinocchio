@@ -76,9 +76,10 @@ jobs:
         with:
           cargo-cache-key: cargo-${{ matrix.member }}
           stable: true
-          nightly-components: clippy, rustfmt
-          tools: cargo-hack, cargo-minimal-versions
+          nightly-components: clippy, rustfmt, rust-src
+          tools: cargo-hack, cargo-minimal-versions, sbpf-linker
           cargo-build-sbf: true
+          cargo-build-sbpf: true
 
       - name: fmt
         run: make format-check-${{ matrix.member }}
@@ -99,6 +100,9 @@ jobs:
 
       - name: build-sbf
         run: make build-sbf-${{ matrix.member }}
+
+      - name: build-sbpf (upstream)
+        run: make build-sbpf-${{ matrix.member }}
 
       - name: test
         run: make test-${{ matrix.member }}
