@@ -1608,6 +1608,33 @@ mod tests {
     }
 
     #[test]
+    fn token_metadata_additional_metadata_stays_exhausted_after_invalid_utf8() {
+        let invalid_key =
+            mint_with_token_metadata(&token_metadata_value(&[(&[0xff], b"a"), (b"b", b"c")]));
+        let mint = StateWithExtensions::<Mint>::from_bytes(&invalid_key).unwrap();
+        let metadata = mint
+            .get_variable_len_extension::<TokenMetadataExtension>()
+            .unwrap();
+        let mut pairs = metadata.additional_metadata();
+        assert_eq!(pairs.next(), None);
+        assert_eq!(pairs.next(), None);
+
+        let invalid_value = mint_with_token_metadata(&token_metadata_value(&[
+            (b"schema", b"abc"),
+            (b"bad", &[0xff]),
+            (b"after", b"xyz"),
+        ]));
+        let mint = StateWithExtensions::<Mint>::from_bytes(&invalid_value).unwrap();
+        let metadata = mint
+            .get_variable_len_extension::<TokenMetadataExtension>()
+            .unwrap();
+        let mut pairs = metadata.additional_metadata();
+        assert_eq!(pairs.next(), Some(("schema", "abc")));
+        assert_eq!(pairs.next(), None);
+        assert_eq!(pairs.next(), None);
+    }
+
+    #[test]
     fn token_metadata_extension_not_found() {
         let data = build_mint_data(&[]);
 
