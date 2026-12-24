@@ -200,7 +200,13 @@ fn write_accounts<'account, 'out>(
 where
     'account: 'out,
 {
-    if accounts.len() < MAX_ACCOUNTS_LEN {
+    let expected_accounts = if rent_sysvar.is_some() {
+        MAX_ACCOUNTS_LEN
+    } else {
+        1
+    };
+
+    if accounts.len() < expected_accounts {
         return Err(invalid_argument_error());
     }
 
@@ -212,10 +218,9 @@ where
 
     if let Some(rent_sysvar) = rent_sysvar {
         CpiAccount::init_from_account_view(rent_sysvar, &mut accounts[1]);
-        Ok(MAX_ACCOUNTS_LEN)
-    } else {
-        Ok(1)
     }
+
+    Ok(expected_accounts)
 }
 
 #[inline(always)]
@@ -227,7 +232,13 @@ fn write_instruction_accounts<'account, 'out>(
 where
     'account: 'out,
 {
-    if accounts.len() < MAX_ACCOUNTS_LEN {
+    let expected_accounts = if rent_sysvar.is_some() {
+        MAX_ACCOUNTS_LEN
+    } else {
+        1
+    };
+
+    if accounts.len() < expected_accounts {
         return Err(invalid_argument_error());
     }
 
@@ -235,10 +246,9 @@ where
 
     if let Some(rent_sysvar) = rent_sysvar {
         accounts[1].write(InstructionAccount::readonly(rent_sysvar.address()));
-        Ok(MAX_ACCOUNTS_LEN)
-    } else {
-        Ok(1)
     }
+
+    Ok(expected_accounts)
 }
 
 #[inline(always)]
@@ -250,4 +260,53 @@ fn write_instruction_data(data: &mut [MaybeUninit<u8>]) -> Result<usize, Program
     data[0].write(DISCRIMINATOR);
 
     Ok(DATA_LEN)
+}
+
+#[cfg(test)]
+mod tests {
+    use {
+        super::*,
+        core::mem::{size_of, size_of_val},
+        solana_account_view::{RuntimeAccount, NOT_BORROWED},
+    };
+
+    fn account_view(backing: &mut [u64], address: [u8; 32]) -> AccountView {
+        assert!(size_of::<RuntimeAccount>() <= size_of_val(backing));
+        let raw = backing.as_mut_ptr() as *mut RuntimeAccount;
+
+        unsafe {
+            (*raw).borrow_state = NOT_BORROWED;
+            (*raw).address = Address::new_from_array(address);
+            AccountView::new_unchecked(raw)
+        }
+    }
+
+    #[test]
+    fn account_buffer_size() {
+        let mut native_backing = [0u64; 16];
+        let mut rent_backing = [0u64; 16];
+        let native_token = account_view(&mut native_backing, [1; 32]);
+        let rent_sysvar = account_view(&mut rent_backing, [2; 32]);
+
+        for (rent_sysvar, len) in [(None, 1), (Some(&rent_sysvar), MAX_ACCOUNTS_LEN)] {
+            let sync_native = SyncNative::<crate::TokenProgram>::new(&native_token, rent_sysvar);
+
+            let mut instruction_accounts = [UNINIT_INSTRUCTION_ACCOUNT; MAX_ACCOUNTS_LEN];
+            assert_eq!(
+                sync_native.write_instruction_accounts(&mut instruction_accounts[..len]),
+                Ok(len)
+            );
+            assert_eq!(
+                sync_native.write_instruction_accounts(&mut instruction_accounts[..len - 1]),
+                Err(ProgramError::InvalidArgument)
+            );
+
+            let mut accounts = [UNINIT_CPI_ACCOUNT; MAX_ACCOUNTS_LEN];
+            assert_eq!(sync_native.write_accounts(&mut accounts[..len]), Ok(len));
+            assert_eq!(
+                sync_native.write_accounts(&mut accounts[..len - 1]),
+                Err(ProgramError::InvalidArgument)
+            );
+        }
+    }
 }
