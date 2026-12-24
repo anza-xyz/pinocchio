@@ -64,11 +64,13 @@ impl<'a> TokenMetadataExtension<'a> {
     #[inline]
     pub fn additional_metadata(&self) -> impl Iterator<Item = (&'a str, &'a str)> {
         let mut rest = self.additional_metadata;
-        (0..self.additional_metadata_len).map_while(move |_| {
-            let key = read_str(&mut rest).ok()?;
-            let value = read_str(&mut rest).ok()?;
-            Some((key, value))
-        })
+        (0..self.additional_metadata_len)
+            .map_while(move |_| {
+                let key = read_str(&mut rest).ok()?;
+                let value = read_str(&mut rest).ok()?;
+                Some((key, value))
+            })
+            .fuse()
     }
 }
 
