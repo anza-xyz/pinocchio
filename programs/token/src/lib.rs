@@ -130,3 +130,159 @@ impl TokenInterface for TokenProgram {
 fn incorrect_program_id() -> ProgramError {
     ProgramError::IncorrectProgramId
 }
+
+#[cfg(test)]
+mod tests {
+    extern crate alloc;
+    use {
+        super::{
+            state::Account, state::Mint, state::Multisig, TokenInterface, TokenProgram,
+            ACCOUNT_TYPE_ACCOUNT, ACCOUNT_TYPE_MINT,
+        },
+        alloc::{vec, vec::Vec},
+        solana_program_error::ProgramError,
+    };
+
+    /// Account data of the given length, with the byte at `at` set to `value`.
+    fn data(len: usize, at: usize, value: u8) -> Vec<u8> {
+        let mut bytes = vec![0u8; len];
+        bytes[at] = value;
+        bytes
+    }
+
+    /// One TLV entry: `type` as a u16, `len` as a u16, then `len` zero bytes.
+    fn tlv(kind: u16, len: u16) -> Vec<u8> {
+        let mut bytes = vec![0u8; 4 + usize::from(len)];
+        bytes[..2].copy_from_slice(&kind.to_le_bytes());
+        bytes[2..4].copy_from_slice(&len.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn plain_account_is_valid() {
+        assert!(TokenProgram::validate_account_data(&vec![0; Account::LEN]).is_ok());
+    }
+
+    #[test]
+    fn plain_mint_is_valid() {
+        assert!(TokenProgram::validate_mint_data(&vec![0; Mint::LEN]).is_ok());
+    }
+
+    #[test]
+    fn extended_account_is_valid() {
+        // Base, then the account type byte, then a TLV entry.
+        let mut bytes = data(Account::LEN + 1, Account::LEN, ACCOUNT_TYPE_ACCOUNT);
+        bytes.append(&mut tlv(1, 4));
+        assert!(TokenProgram::validate_account_data(&bytes).is_ok());
+    }
+
+    #[test]
+    fn extended_mint_is_valid() {
+        // A mint base padded to the account boundary, the mint type byte, then
+        // a TLV entry.
+        let mut bytes = data(Account::LEN + 1, Account::LEN, ACCOUNT_TYPE_MINT);
+        bytes.append(&mut tlv(2, 8));
+        assert!(TokenProgram::validate_mint_data(&bytes).is_ok());
+    }
+
+    #[test]
+    fn account_with_mint_type_is_invalid() {
+        let mut bytes = data(Account::LEN + 1, Account::LEN, ACCOUNT_TYPE_MINT);
+        bytes.append(&mut tlv(1, 4));
+        assert!(matches!(
+            TokenProgram::validate_account_data(&bytes),
+            Err(ProgramError::InvalidAccountData)
+        ));
+    }
+
+    #[test]
+    fn mint_with_account_type_is_invalid() {
+        let mut bytes = data(Account::LEN + 1, Account::LEN, ACCOUNT_TYPE_ACCOUNT);
+        bytes.append(&mut tlv(1, 4));
+        assert!(matches!(
+            TokenProgram::validate_mint_data(&bytes),
+            Err(ProgramError::InvalidAccountData)
+        ));
+    }
+
+    #[test]
+    fn multisig_length_is_invalid_for_account_and_mint() {
+        // The type byte alone would pass, but a multisig must never be read as
+        // an account or a mint.
+        let bytes = data(Multisig::LEN, Account::LEN, ACCOUNT_TYPE_ACCOUNT);
+        assert!(matches!(
+            TokenProgram::validate_account_data(&bytes),
+            Err(ProgramError::InvalidAccountData)
+        ));
+        let bytes = data(Multisig::LEN, Account::LEN, ACCOUNT_TYPE_MINT);
+        assert!(matches!(
+            TokenProgram::validate_mint_data(&bytes),
+            Err(ProgramError::InvalidAccountData)
+        ));
+    }
+
+    #[test]
+    fn short_data_is_invalid() {
+        assert!(matches!(
+            TokenProgram::validate_account_data(&vec![0; Account::LEN - 1]),
+            Err(ProgramError::InvalidAccountData)
+        ));
+        assert!(matches!(
+            TokenProgram::validate_mint_data(&vec![0; Mint::LEN - 1]),
+            Err(ProgramError::InvalidAccountData)
+        ));
+    }
+
+    #[test]
+    fn junk_data_is_invalid() {
+        assert!(matches!(
+            TokenProgram::validate_account_data(&vec![7; Account::LEN + 4]),
+            Err(ProgramError::InvalidAccountData)
+        ));
+        assert!(matches!(
+            TokenProgram::validate_mint_data(&vec![7; Account::LEN + 4]),
+            Err(ProgramError::InvalidAccountData)
+        ));
+    }
+
+    /// Known limitation: an extended account or mint whose total length is
+    /// exactly `Multisig::LEN` is refused, because the length check above
+    /// cannot tell it from multisig data. Documented here so a change to this
+    /// behavior has to update this test.
+    #[test]
+    fn extended_state_at_multisig_length_is_refused() {
+        assert_eq!(Account::LEN + 1 + tlv(1, 185).len(), Multisig::LEN);
+        let mut bytes = data(Account::LEN + 1, Account::LEN, ACCOUNT_TYPE_ACCOUNT);
+        bytes.append(&mut tlv(1, 185));
+        assert!(matches!(
+            TokenProgram::validate_account_data(&bytes),
+            Err(ProgramError::InvalidAccountData)
+        ));
+        let mut bytes = data(Account::LEN + 1, Account::LEN, ACCOUNT_TYPE_MINT);
+        bytes.append(&mut tlv(1, 185));
+        assert!(matches!(
+            TokenProgram::validate_mint_data(&bytes),
+            Err(ProgramError::InvalidAccountData)
+        ));
+    }
+
+    /// Known limitation: only the type byte is checked, not the TLV entries
+    /// that follow it. A state with a type byte and a truncated or absent TLV
+    /// is still accepted here; `StateWithExtensions` rejects it later, when it
+    /// walks the entries.
+    #[test]
+    fn type_byte_without_tlv_is_accepted() {
+        assert!(TokenProgram::validate_account_data(&data(
+            Account::LEN + 1,
+            Account::LEN,
+            ACCOUNT_TYPE_ACCOUNT
+        ))
+        .is_ok());
+        assert!(TokenProgram::validate_mint_data(&data(
+            Account::LEN + 1,
+            Account::LEN,
+            ACCOUNT_TYPE_MINT
+        ))
+        .is_ok());
+    }
+}
