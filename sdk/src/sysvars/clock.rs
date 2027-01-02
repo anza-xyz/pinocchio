@@ -88,15 +88,14 @@ impl Clock {
 
     /// Return a `Clock` from the given account view.
     ///
-    /// This method performs a check on the account view address.
+    /// This method performs a check on the account view address, and
+    /// validates the length and alignment of the account data.
     #[inline]
     pub fn from_account_view(account_view: &AccountView) -> Result<Ref<'_, Clock>, ProgramError> {
         if unlikely(account_view.address() != &CLOCK_ID) {
             return Err(ProgramError::InvalidArgument);
         }
-        Ok(Ref::map(account_view.try_borrow()?, |data| unsafe {
-            Self::from_bytes_unchecked(data)
-        }))
+        Ref::try_map(account_view.try_borrow()?, Self::from_bytes).map_err(|(_, error)| error)
     }
 
     /// Return a `Clock` from the given account view.
@@ -107,7 +106,9 @@ impl Clock {
     /// # Safety
     ///
     /// The caller must ensure that it is safe to borrow the account data -
-    /// e.g., there are no mutable borrows of the account data.
+    /// e.g., there are no mutable borrows of the account data - and that
+    /// the account data is at least `Clock::LEN` bytes long and aligned
+    /// for `Clock`.
     #[inline]
     pub unsafe fn from_account_view_unchecked(
         account_view: &AccountView,
@@ -144,5 +145,33 @@ impl Clock {
     #[inline]
     pub unsafe fn from_bytes_unchecked(bytes: &[u8]) -> &Self {
         &*(bytes.as_ptr() as *const Clock)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use {super::*, crate::sysvars::test_utils::make_account_view};
+
+    #[test]
+    fn from_account_view_rejects_truncated_data() {
+        // Only the `slot` field is present; the remaining fields would be
+        // read out of bounds.
+        let data = [0u8; 8];
+        let (account_view, _backing) = make_account_view(CLOCK_ID, &data);
+
+        assert!(matches!(
+            Clock::from_account_view(&account_view),
+            Err(ProgramError::InvalidArgument)
+        ));
+    }
+
+    #[test]
+    fn from_account_view_accepts_full_data() {
+        let mut data = [0u8; Clock::LEN];
+        data[..8].copy_from_slice(&42u64.to_le_bytes());
+        let (account_view, _backing) = make_account_view(CLOCK_ID, &data);
+
+        let clock = Clock::from_account_view(&account_view).unwrap();
+        assert_eq!(clock.slot, 42);
     }
 }

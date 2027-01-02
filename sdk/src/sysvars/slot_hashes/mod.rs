@@ -260,6 +260,7 @@ impl<'a> SlotHashes<Ref<'a, [u8]>> {
     /// This function verifies that:
     /// - The account key matches the `SLOTHASHES_ID`
     /// - The account data can be successfully borrowed
+    /// - The declared entry count fits within the account data
     ///
     /// Returns a `SlotHashes` instance that borrows the account's data for
     /// zero-copy access. The returned instance is valid for the lifetime of
@@ -267,19 +268,19 @@ impl<'a> SlotHashes<Ref<'a, [u8]>> {
     ///
     /// # Errors
     /// - `ProgramError::InvalidArgument` if the account key doesn't match the
-    ///   `SlotHashes` sysvar ID
+    ///   `SlotHashes` sysvar ID, or the declared entry count exceeds
+    ///   `MAX_ENTRIES`
     /// - `ProgramError::AccountBorrowFailed` if the account data is already
     ///   mutably borrowed
+    /// - `ProgramError::AccountDataTooSmall` if the account data is too
+    ///   small to hold the declared number of entries
     #[inline(always)]
     pub fn from_account_view(account_view: &'a AccountView) -> Result<Self, ProgramError> {
         if unlikely(account_view.address() != &SLOTHASHES_ID) {
             return Err(ProgramError::InvalidArgument);
         }
 
-        let sysvar_data = account_view.try_borrow()?;
-
-        // SAFETY: The account was validated to be the `SlotHashes` sysvar.
-        Ok(unsafe { SlotHashes::new_unchecked(sysvar_data) })
+        SlotHashes::new(account_view.try_borrow()?)
     }
 }
 

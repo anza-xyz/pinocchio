@@ -54,16 +54,15 @@ const _ASSERT_ACCOUNT_ALIGN: () = assert!(align_of::<Rent>() == 8);
 impl Rent {
     /// Return a `Rent` from the given account view.
     ///
-    /// This method performs a check on the account view key.
+    /// This method performs a check on the account view key, and validates
+    /// the length of the account data.
     #[inline]
     pub fn from_account_view(account_view: &AccountView) -> Result<Rent, ProgramError> {
-        if unlikely(account_view.is_borrowed_mut()) {
-            return Err(ProgramError::AccountBorrowFailed);
+        if unlikely(account_view.address() != &RENT_ID) {
+            return Err(ProgramError::InvalidArgument);
         }
 
-        // SAFETY: The account data can be safely borrowed.
-        let rent = unsafe { Self::from_account_view_unchecked(account_view) }?;
-        Ok(rent)
+        Self::from_bytes(&account_view.try_borrow()?)
     }
 
     /// Return a `Rent` from the given account view.
@@ -74,7 +73,8 @@ impl Rent {
     /// # Safety
     ///
     /// The caller must ensure that it is safe to borrow the account data -
-    /// e.g., there are no mutable borrows of the account data.
+    /// e.g., there are no mutable borrows of the account data - and that
+    /// the account data is at least `size_of::<Rent>()` bytes long.
     #[inline]
     pub unsafe fn from_account_view_unchecked(
         account_view: &AccountView,
@@ -219,7 +219,10 @@ impl Sysvar for Rent {
 #[cfg(test)]
 #[allow(deprecated)]
 mod tests {
-    use crate::sysvars::rent::{ACCOUNT_STORAGE_OVERHEAD, DEFAULT_LAMPORTS_PER_BYTE};
+    use crate::sysvars::{
+        rent::{ACCOUNT_STORAGE_OVERHEAD, DEFAULT_LAMPORTS_PER_BYTE, RENT_ID},
+        test_utils::make_account_view,
+    };
 
     #[test]
     pub fn test_minimum_balance() {
@@ -261,5 +264,27 @@ mod tests {
         let bytes = [0u8; 7];
         let result = super::Rent::from_bytes(&bytes);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_from_account_view_rejects_truncated_data() {
+        // Half of the `lamports_per_byte` field is present; the rest would
+        // be read out of bounds.
+        let data = [0u8; 4];
+        let (account_view, _backing) = make_account_view(RENT_ID, &data);
+
+        assert!(matches!(
+            super::Rent::from_account_view(&account_view),
+            Err(crate::error::ProgramError::InvalidArgument)
+        ));
+    }
+
+    #[test]
+    fn test_from_account_view_accepts_full_data() {
+        let data = DEFAULT_LAMPORTS_PER_BYTE.to_le_bytes();
+        let (account_view, _backing) = make_account_view(RENT_ID, &data);
+
+        let rent = super::Rent::from_account_view(&account_view).unwrap();
+        assert_eq!(rent.lamports_per_byte, DEFAULT_LAMPORTS_PER_BYTE);
     }
 }

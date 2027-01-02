@@ -163,3 +163,44 @@ pub fn get_sysvar(dst: &mut [u8], sysvar_id: &Address, offset: usize) -> Result<
     // SAFETY: Use the length of the slice as the length parameter.
     unsafe { get_sysvar_unchecked(dst.as_mut_ptr(), sysvar_id, offset, dst.len()) }
 }
+
+#[cfg(test)]
+pub(crate) mod test_utils {
+    use {
+        crate::{
+            account::{AccountView, RuntimeAccount, NOT_BORROWED},
+            Address,
+        },
+        alloc::vec::Vec,
+        core::ptr::copy_nonoverlapping,
+    };
+
+    /// Build a heap-backed `AccountView` with the given key and data.
+    ///
+    /// The backing allocation is returned alongside the view and must be kept
+    /// alive for as long as the view is used.
+    pub fn make_account_view(key: Address, data: &[u8]) -> (AccountView, Vec<u64>) {
+        let header_len = core::mem::size_of::<RuntimeAccount>();
+        let total_len = header_len + data.len();
+        let mut backing = alloc::vec![0u64; total_len.div_ceil(core::mem::size_of::<u64>())];
+        let raw = backing.as_mut_ptr() as *mut RuntimeAccount;
+
+        // SAFETY: `backing` is large enough for the header and `data`, and is
+        // aligned for `RuntimeAccount`.
+        unsafe {
+            (*raw).borrow_state = NOT_BORROWED;
+            (*raw).is_signer = 0;
+            (*raw).is_writable = 0;
+            (*raw).executable = 0;
+            (*raw).padding = [0; 4];
+            (*raw).address = key;
+            (*raw).owner = Address::new_from_array([0u8; 32]);
+            (*raw).lamports = 0;
+            (*raw).data_len = data.len() as u64;
+
+            copy_nonoverlapping(data.as_ptr(), (raw as *mut u8).add(header_len), data.len());
+
+            (AccountView::new_unchecked(raw), backing)
+        }
+    }
+}
