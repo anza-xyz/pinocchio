@@ -94,3 +94,32 @@ fn test_borrow_state_failure_from_account_view() {
         Err(ProgramError::AccountBorrowFailed)
     ));
 }
+
+#[test]
+fn test_truncated_data_from_account_view_rejected() {
+    // The header declares one entry, but no entry data follows it, so
+    // `entries()` would read out of bounds.
+    let mut data = [0u8; NUM_ENTRIES_SIZE];
+    data[..NUM_ENTRIES_SIZE].copy_from_slice(&1u64.to_le_bytes());
+    let (view, _backing) =
+        unsafe { make_account_view(SLOTHASHES_ID, &data, crate::entrypoint::NON_DUP_MARKER) };
+
+    assert!(matches!(
+        SlotHashes::from_account_view(&view),
+        Err(ProgramError::AccountDataTooSmall)
+    ));
+}
+
+#[test]
+fn test_excessive_entry_count_from_account_view_rejected() {
+    // The header declares more entries than the sysvar can hold.
+    let mut data = [0u8; NUM_ENTRIES_SIZE];
+    data[..NUM_ENTRIES_SIZE].copy_from_slice(&((MAX_ENTRIES + 1) as u64).to_le_bytes());
+    let (view, _backing) =
+        unsafe { make_account_view(SLOTHASHES_ID, &data, crate::entrypoint::NON_DUP_MARKER) };
+
+    assert!(matches!(
+        SlotHashes::from_account_view(&view),
+        Err(ProgramError::InvalidArgument)
+    ));
+}
